@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Chip, Input } from "ic-kit";
+import { Chip, Input, TextFieldRoot, TextFieldControl } from "ic-kit";
 import { Plus, GitBranch, Copy, Trash2, ChevronRight } from "lucide-react";
 import { type Parameter, type Project } from "./model";
 import {
@@ -237,125 +237,153 @@ function ValuesInput({
 }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
+  const [error, setError] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  function apply(values: string[]) {
+    const ok = onChange(values);
+    setError(!ok);
+    return ok;
+  }
   function commit() {
     if (!draft.trim()) {
       setDraft("");
       setEditing(null);
       return true;
     }
-    if (draft.length > 4096) return false;
+    if (draft.length > 4096) {
+      setError(true);
+      return false;
+    }
     const next =
       editing === null
         ? [...values, draft]
         : values.map((v, i) => (i === editing ? draft : v));
-    if (onChange([...new Set(next)])) {
+    if (apply([...new Set(next)])) {
       setDraft("");
       setEditing(null);
       return true;
     }
     return false;
   }
-  return (
-    <div
-      className="values-input"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) input.current?.focus();
+  const addAction = readOnly ? undefined : (
+    <button
+      type="button"
+      className="chip-add"
+      aria-label="Добавить значение чипом"
+      title="Добавить значение"
+      disabled={!draft.trim()}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        commit();
+        input.current?.focus();
       }}
     >
-      {values.map((value, i) => (
-        <Chip
-          key={value}
-          className={`parameter-chip ${editing === i ? "editing" : ""}`}
-          size="sm"
-          variant="tonal"
-          label={value === "" ? "Пустое значение" : value}
-          onClose={
-            readOnly
-              ? undefined
-              : () => {
-                  if (onChange(values.filter((_, index) => index !== i))) {
+      <Plus size={16} />
+    </button>
+  );
+  return (
+    <TextFieldRoot
+      className="stable-field values-field"
+      fullWidth
+      error={error}
+    >
+      <TextFieldControl
+        className="values-input"
+        size="sm"
+        readOnly={readOnly}
+        error={error}
+        endAction={addAction}
+      >
+        <div
+          className="values-content"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) input.current?.focus();
+          }}
+        >
+          {values.map((value, i) => (
+            <Chip
+              key={value}
+              className={`parameter-chip ${editing === i ? "editing" : ""}`}
+              size="sm"
+              variant="tonal"
+              label={value === "" ? "Пустое значение" : value}
+              onClose={
+                readOnly
+                  ? undefined
+                  : () => {
+                      if (apply(values.filter((_, index) => index !== i))) {
+                        setDraft("");
+                        setEditing(null);
+                      }
+                    }
+              }
+              onClick={
+                readOnly
+                  ? undefined
+                  : () => {
+                      setDraft(value);
+                      setEditing(i);
+                      input.current?.focus();
+                    }
+              }
+              title={value}
+            />
+          ))}
+          {!readOnly && (
+            <input
+              ref={input}
+              className="chip-entry"
+              aria-label="Добавить значение"
+              aria-invalid={error || undefined}
+              placeholder={values.length ? "Ещё значение" : "Значение + Enter"}
+              value={draft}
+              maxLength={4096}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setError(false);
+              }}
+              onBlur={() => {
+                if (draft) commit();
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commit();
+                } else if (e.key === "Escape") {
+                  setDraft("");
+                  setEditing(null);
+                  setError(false);
+                } else if (
+                  e.key === "Backspace" &&
+                  !draft &&
+                  editing === null &&
+                  values.length
+                ) {
+                  setEditing(values.length - 1);
+                  setDraft(values.at(-1)!);
+                }
+              }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text");
+                if (text.includes("\n")) {
+                  e.preventDefault();
+                  const pasted = text
+                    .split(/\r?\n/)
+                    .filter((v) => v.trim().length);
+                  if (apply([...new Set([...values, ...pasted])])) {
                     setDraft("");
                     setEditing(null);
                   }
                 }
-          }
-          onClick={
-            readOnly
-              ? undefined
-              : () => {
-                  setDraft(value);
-                  setEditing(i);
-                  input.current?.focus();
-                }
-          }
-          title={value}
-        />
-      ))}
-      {!readOnly && (
-        <>
-          <input
-            ref={input}
-            className="chip-entry"
-            aria-label="Добавить значение"
-            placeholder={values.length ? "Ещё значение" : "Значение + Enter"}
-            value={draft}
-            maxLength={4096}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (draft) commit();
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commit();
-              } else if (e.key === "Escape") {
-                setDraft("");
-                setEditing(null);
-              } else if (
-                e.key === "Backspace" &&
-                !draft &&
-                editing === null &&
-                values.length
-              ) {
-                setEditing(values.length - 1);
-                setDraft(values.at(-1)!);
-              }
-            }}
-            onPaste={(e) => {
-              const text = e.clipboardData.getData("text");
-              if (text.includes("\n")) {
-                e.preventDefault();
-                const pasted = text
-                  .split(/\r?\n/)
-                  .filter((v) => v.trim().length);
-                if (onChange([...new Set([...values, ...pasted])])) {
-                  setDraft("");
-                  setEditing(null);
-                }
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="icon-btn chip-add"
-            aria-label="Добавить значение чипом"
-            title="Добавить значение"
-            disabled={!draft.trim()}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              commit();
-              input.current?.focus();
-            }}
-          >
-            <Plus size={16} />
-          </button>
-        </>
-      )}
-      {readOnly && !values.length && (
-        <span className="muted">Без значений</span>
-      )}
-    </div>
+              }}
+            />
+          )}
+          {readOnly && !values.length && (
+            <span className="chip-empty">Без значений</span>
+          )}
+        </div>
+      </TextFieldControl>
+    </TextFieldRoot>
   );
 }

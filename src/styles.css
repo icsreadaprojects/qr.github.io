@@ -66,8 +66,16 @@ button:focus-visible {
   box-shadow: none;
 }
 /* Scope focus overrides to the kit field wrapper. Never match layout ancestors. */
-#root .stable-field > div > div:focus-within,
-#root .stable-field > div > div[data-focused="true"] {
+#root
+  .stable-field
+  > div
+  > div:focus-within:not([data-disabled="true"]):not([data-readonly="true"]),
+#root
+  .stable-field
+  > div
+  > div[data-focused="true"]:not([data-disabled="true"]):not(
+    [data-readonly="true"]
+  ) {
   border-width: var(--tf-border-width);
   padding: var(--tf-padding-y) var(--tf-padding-x);
   border-color: var(--tf-border-focus);
@@ -900,24 +908,23 @@ input[type="checkbox"] {
   height: 28px;
   padding: 5px;
 }
-.values-input {
-  position: relative;
+.values-field {
   margin: 10px 0 0 28px;
+  width: calc(100% - 28px);
+  min-width: 0;
+}
+.values-content {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  padding: 8px 38px 8px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  min-height: 48px;
-}
-.values-input:focus-within {
-  border-color: #9c57f1;
+  gap: var(--tf-gap);
 }
 .parameter-chip {
   max-width: 100%;
+  /* Keep the same line box as the kit Input; chips sit inside its padding. */
+  margin-block: calc((var(--line-height-body-md) - var(--chip-sm-height)) / 2);
 }
 .parameter-chip.editing {
   box-shadow: inset 0 0 0 1px #9c57f1;
@@ -930,28 +937,46 @@ input[type="checkbox"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.chip-entry,
+.chip-empty {
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-body-md);
+  line-height: var(--line-height-body-md);
+  color: var(--color-text-primary);
+}
 .chip-entry {
-  font: inherit;
-  font-size: 15px;
   flex: 1 1 90px;
   min-width: 60px;
   width: 100%;
-  padding: 5px 2px;
+  padding: 0;
   margin: 0;
-  border: 0;
+  border: none;
   background: transparent;
-  color: var(--ink);
 }
-.chip-entry::placeholder {
-  color: #99909f;
+.chip-entry::placeholder,
+.chip-empty {
+  color: var(--color-text-secondary);
 }
-.values-input .chip-add {
-  position: absolute;
-  right: 6px;
-  bottom: 8px;
-  width: 28px;
-  height: 28px;
-  padding: 5px;
+.chip-entry:read-only {
+  cursor: default;
+}
+.chip-entry:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+.chip-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.chip-add:hover:not(:disabled) {
+  color: var(--color-text-primary);
 }
 #root .chip-entry:focus,
 #root .chip-entry:focus-visible,
