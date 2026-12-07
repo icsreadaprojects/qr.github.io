@@ -13,18 +13,13 @@ import {
   Copy,
   Trash2,
   ChevronLeft,
-  ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  GitBranch,
   Link,
   Check,
 } from "lucide-react";
 import {
   createProject,
-  createNode,
   duplicateProject,
   finalUrl,
   loadProjects,
@@ -37,16 +32,12 @@ import {
   validUrl,
   variantName,
   nodePath,
-  qrVariants,
   finalVariants,
-  selectFinalVariants,
-  treeRows,
-  removeBranch,
   type Project,
-  type Variant,
 } from "./model";
 import { createArchive, download, downloadSvg, svgFor } from "./export";
 import Analytics from "./Analytics";
+import ParameterEditor from "./ParameterEditor";
 
 const initial = (() => {
   let projects: Project[] = [];
@@ -178,7 +169,6 @@ type ModalState =
   | { type: "create" }
   | { type: "share"; url: string }
   | { type: "delete"; project: Project }
-  | { type: "branch"; node: Variant }
   | null;
 export default function App() {
   const [projects, setProjects] = useState(initial.projects);
@@ -197,11 +187,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(true);
-  const [previewOpen, setPreviewOpen] = useState(true);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const importRef = useRef<HTMLInputElement>(null);
   const active = shared ?? projects.find((p) => p.id === activeId) ?? null;
-  const variants = active ? qrVariants(active) : [];
+  const variants = active ? finalVariants(active) : [];
   const preview =
     variants.find((n) => n.id === previewId) ??
     variants.find((n) => n.selected) ??
@@ -254,28 +242,7 @@ export default function App() {
     setShared(null);
     setActiveId(p.id);
     setPreviewId("");
-    setCollapsed(new Set());
     history.replaceState(null, "", location.pathname + location.search);
-  }
-  function addNode(parentId: string | null) {
-    if (!active) return;
-    const n = createNode(parentId);
-    update({ variants: [...active.variants, n] });
-    setPreviewId(n.id);
-    if (parentId)
-      setCollapsed((s) => {
-        const next = new Set(s);
-        next.delete(parentId);
-        return next;
-      });
-  }
-  function editNode(id: string, patch: Partial<Variant>) {
-    if (active)
-      update({
-        variants: active.variants.map((n) =>
-          n.id === id ? { ...n, ...patch } : n,
-        ),
-      });
   }
   function exportJson(p: Project) {
     download(
@@ -306,25 +273,12 @@ export default function App() {
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase()),
   );
-  const hidden = new Set<string>();
-  const rows = active
-    ? treeRows(active).filter(({ node }) => {
-        if (
-          node.parentId &&
-          (collapsed.has(node.parentId) || hidden.has(node.parentId))
-        ) {
-          hidden.add(node.id);
-          return false;
-        }
-        return true;
-      })
-    : [];
   const Brand = active || page !== "projects" ? "button" : "div";
   const ProjectsNav = page === "projects" ? "div" : "button";
   const StatisticsNav = page === "stats" ? "div" : "button";
   return (
     <div
-      className={`workspace ${menuOpen ? "" : "menu-closed"} ${active && previewOpen ? "with-preview" : ""}`}
+      className={`workspace ${menuOpen ? "" : "menu-closed"} ${active ? "with-preview" : ""}`}
     >
       <aside className="navigation" aria-label="Меню">
         <Brand
@@ -366,21 +320,21 @@ export default function App() {
       </aside>
       <main className="main-column">
         <header className="topbar">
+          <button
+            type="button"
+            className="icon-btn menu-toggle"
+            aria-label={menuOpen ? "Скрыть меню" : "Показать меню"}
+            title={menuOpen ? "Скрыть меню" : "Показать меню"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((value) => !value)}
+          >
+            {menuOpen ? (
+              <PanelLeftClose size={20} />
+            ) : (
+              <PanelLeftOpen size={20} />
+            )}
+          </button>
           <div className="topbar-title">
-            <button
-              type="button"
-              className="icon-btn menu-toggle"
-              aria-label={menuOpen ? "Скрыть меню" : "Показать меню"}
-              title={menuOpen ? "Скрыть меню" : "Показать меню"}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((value) => !value)}
-            >
-              {menuOpen ? (
-                <PanelLeftClose size={20} />
-              ) : (
-                <PanelLeftOpen size={20} />
-              )}
-            </button>
             {active ? (
               <>
                 <IconButton label="К проектам" onClick={home}>
@@ -412,20 +366,6 @@ export default function App() {
                   }}
                 >
                   <Share2 size={19} />
-                </IconButton>
-                <IconButton
-                  label={
-                    previewOpen
-                      ? "Скрыть предпросмотр"
-                      : "Показать предпросмотр"
-                  }
-                  onClick={() => setPreviewOpen((v) => !v)}
-                >
-                  {previewOpen ? (
-                    <PanelRightClose size={20} />
-                  ) : (
-                    <PanelRightOpen size={20} />
-                  )}
                 </IconButton>
               </>
             ) : (
@@ -521,219 +461,89 @@ export default function App() {
                 }
               />
             </section>
-            <section className="tree-section">
+            <ParameterEditor
+              key={active.id}
+              project={active}
+              readOnly={!!shared}
+              onChange={(next) =>
+                update({ parameters: next.parameters, variants: next.variants })
+              }
+            />
+            <section className="qr-results" aria-label="Итоговые QR">
               <div className="section-head">
-                <h2>Параметры</h2>
-                <button
-                  className="text-action"
-                  disabled={!!shared}
-                  onClick={() => addNode(null)}
-                >
-                  <Plus size={17} />
-                  Добавить
-                </button>
+                <h2>
+                  Итоговые QR{" "}
+                  <span className="result-count">{variants.length}</span>
+                </h2>
+                <label className="result-selection">
+                  {active.variants.length > 0 && (
+                    <input
+                      type="checkbox"
+                      aria-label="Выбрать все итоговые QR"
+                      checked={variants.every((n) => n.selected)}
+                      disabled={!!shared}
+                      onChange={(e) => {
+                        const ids = new Set(variants.map((n) => n.id));
+                        update({
+                          variants: active.variants.map((n) => ({
+                            ...n,
+                            selected: ids.has(n.id) ? e.target.checked : false,
+                          })),
+                        });
+                      }}
+                    />
+                  )}
+                  {selected.length} выбрано
+                </label>
               </div>
               {active.variants.length > 0 && (
-                <div className="selection-bar">
-                  <div className="selection-controls">
-                    <label>
+                <div className="result-list">
+                  {variants.map((v) => (
+                    <div
+                      key={v.id}
+                      className={`result-row ${preview?.id === v.id ? "previewing" : ""}`}
+                    >
                       <input
                         type="checkbox"
-                        aria-label="Выбрать все QR"
-                        checked={active.variants.every((n) => n.selected)}
+                        aria-label={`Выбрать QR ${variantName(v)}`}
+                        checked={v.selected}
                         disabled={!!shared}
                         onChange={(e) =>
                           update({
-                            variants: active.variants.map((n) => ({
-                              ...n,
-                              selected: e.target.checked,
-                            })),
+                            variants: active.variants.map((n) =>
+                              n.id === v.id
+                                ? { ...n, selected: e.target.checked }
+                                : n,
+                            ),
                           })
                         }
                       />
-                      {selected.length} выбрано
-                    </label>
-                    <button
-                      type="button"
-                      className="text-action"
-                      disabled={!!shared}
-                      onClick={() =>
-                        update({ variants: selectFinalVariants(active) })
-                      }
-                    >
-                      Конечные QR
-                    </button>
-                  </div>
-                  <span>{finalVariants(active).length} итоговых QR</span>
+                      <input
+                        className="result-name"
+                        aria-label="Название QR"
+                        value={v.name || variantName(v)}
+                        readOnly={!!shared}
+                        maxLength={200}
+                        onFocus={() => setPreviewId(v.id)}
+                        onChange={(e) =>
+                          update({
+                            variants: active.variants.map((n) =>
+                              n.id === v.id
+                                ? { ...n, name: e.target.value }
+                                : n,
+                            ),
+                          })
+                        }
+                      />
+                      <IconButton
+                        label="Предпросмотр QR"
+                        onClick={() => setPreviewId(v.id)}
+                      >
+                        <QrCode size={17} />
+                      </IconButton>
+                    </div>
+                  ))}
                 </div>
-              )}
-              {rows.length ? (
-                <div className="tree-scroll">
-                  <div className="tree-list">
-                    {rows.map(({ node, depth }) => {
-                      const hasChildren = active.variants.some(
-                        (n) => n.parentId === node.id,
-                      );
-                      return (
-                        <div
-                          className={`tree-node ${preview?.id === node.id ? "previewing" : ""}`}
-                          key={node.id}
-                          style={{
-                            marginLeft: depth * 20,
-                            width: `calc(100% - ${depth * 20}px)`,
-                          }}
-                        >
-                          <div className="node-fields">
-                            <button
-                              className={`branch-toggle ${hasChildren ? "" : "invisible"}`}
-                              aria-label={
-                                collapsed.has(node.id)
-                                  ? "Развернуть ветку"
-                                  : "Свернуть ветку"
-                              }
-                              aria-expanded={!collapsed.has(node.id)}
-                              onClick={() =>
-                                setCollapsed((s) => {
-                                  const next = new Set(s);
-                                  if (next.has(node.id)) next.delete(node.id);
-                                  else next.add(node.id);
-                                  return next;
-                                })
-                              }
-                            >
-                              <ChevronRight
-                                size={16}
-                                className={
-                                  collapsed.has(node.id) ? "" : "expanded"
-                                }
-                              />
-                            </button>
-                            <input
-                              type="checkbox"
-                              aria-label={`Выбрать QR ${variantName(node)}`}
-                              checked={node.selected}
-                              disabled={!!shared}
-                              onChange={(e) =>
-                                editNode(node.id, {
-                                  selected: e.target.checked,
-                                })
-                              }
-                            />
-                            <Input
-                              className="stable-field"
-                              fullWidth
-                              size="sm"
-                              maxLength={4096}
-                              aria-label="Ключ параметра"
-                              placeholder="Ключ"
-                              value={node.key}
-                              readOnly={!!shared}
-                              onFocus={() => setPreviewId(node.id)}
-                              onChange={(e) =>
-                                editNode(node.id, { key: e.target.value })
-                              }
-                            />
-                            <span className="equals">=</span>
-                            <Input
-                              className="stable-field"
-                              fullWidth
-                              size="sm"
-                              maxLength={4096}
-                              aria-label="Значение параметра"
-                              placeholder="Значение"
-                              value={node.value}
-                              readOnly={!!shared}
-                              onFocus={() => setPreviewId(node.id)}
-                              onChange={(e) =>
-                                editNode(node.id, { value: e.target.value })
-                              }
-                            />
-                          </div>
-                          <div className="node-bottom">
-                            <input
-                              className="node-name"
-                              aria-label="Название QR"
-                              placeholder="Название QR"
-                              value={node.name}
-                              maxLength={200}
-                              readOnly={!!shared}
-                              onFocus={() => setPreviewId(node.id)}
-                              onChange={(e) =>
-                                editNode(node.id, { name: e.target.value })
-                              }
-                            />
-                            <div className="actions">
-                              <IconButton
-                                label="Предпросмотр QR"
-                                onClick={() => {
-                                  setPreviewId(node.id);
-                                  setPreviewOpen(true);
-                                }}
-                              >
-                                <QrCode size={16} />
-                              </IconButton>
-                              <IconButton
-                                label="Добавить дочерний параметр"
-                                disabled={!!shared}
-                                onClick={() => addNode(node.id)}
-                              >
-                                <GitBranch size={16} />
-                              </IconButton>
-                              <IconButton
-                                label="Копировать ветку"
-                                disabled={!!shared}
-                                onClick={() => {
-                                  const branch = active.variants.filter((n) =>
-                                    nodePath(active, n).some(
-                                      (a) => a.id === node.id,
-                                    ),
-                                  );
-                                  const copy = duplicateProject({
-                                    ...active,
-                                    variants: branch.map((n) =>
-                                      n.id === node.id
-                                        ? { ...n, parentId: null }
-                                        : n,
-                                    ),
-                                  });
-                                  copy.variants[
-                                    branch.findIndex((n) => n.id === node.id)
-                                  ].parentId = node.parentId;
-                                  update({
-                                    variants: [
-                                      ...active.variants,
-                                      ...copy.variants,
-                                    ],
-                                  });
-                                }}
-                              >
-                                <Copy size={16} />
-                              </IconButton>
-                              <IconButton
-                                label="Удалить ветку"
-                                disabled={!!shared}
-                                onClick={() =>
-                                  setModal({ type: "branch", node })
-                                }
-                              >
-                                <Trash2 size={16} />
-                              </IconButton>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <button
-                  className="empty-parameters"
-                  disabled={!!shared}
-                  onClick={() => addNode(null)}
-                >
-                  <Plus size={19} />
-                  Добавить параметр
-                </button>
               )}
             </section>
             <div className="export-bar">
@@ -842,17 +652,11 @@ export default function App() {
           </>
         )}
       </main>
-      {active && previewOpen && (
+      {active && (
         <aside className="preview-column" aria-label="Предпросмотр">
           <div className="preview-sticky">
             <div className="section-head">
               <h2>QR-код</h2>
-              <IconButton
-                label="Закрыть предпросмотр"
-                onClick={() => setPreviewOpen(false)}
-              >
-                <X size={18} />
-              </IconButton>
             </div>
             <QRPreview url={url} />
             <p className="preview-name">
@@ -929,9 +733,7 @@ export default function App() {
               ? "Новый проект"
               : modal.type === "share"
                 ? "Поделиться"
-                : modal.type === "branch"
-                  ? "Удалить ветку?"
-                  : "Удалить проект?"
+                : "Удалить проект?"
           }
           close={() => setModal(null)}
         >
@@ -968,11 +770,7 @@ export default function App() {
             </>
           ) : (
             <>
-              <p className="muted">
-                {modal.type === "branch"
-                  ? "Параметр и все дочерние ветки будут удалены."
-                  : modal.project.name}
-              </p>
+              <p className="muted">{modal.project.name}</p>
               <div className="modal-actions">
                 <Button variant="outlined" onClick={() => setModal(null)}>
                   Отмена
@@ -983,8 +781,6 @@ export default function App() {
                       setProjects((ps) =>
                         ps.filter((p) => p.id !== modal.project.id),
                       );
-                    else if (active)
-                      update({ variants: removeBranch(active, modal.node.id) });
                     setModal(null);
                   }}
                 >

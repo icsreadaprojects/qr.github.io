@@ -8,11 +8,18 @@ export type Variant = {
   name: string;
   selected: boolean;
 };
+export type Parameter = {
+  id: string;
+  parentId: string | null;
+  key: string;
+  values: string[];
+};
 export type Project = {
   id: string;
   name: string;
   url: string;
   variants: Variant[];
+  parameters?: Parameter[];
   createdAt: string;
   updatedAt: string;
 };
@@ -277,6 +284,40 @@ export function parseProject(value: unknown, allowDraft = false): Project {
       });
     }
   }
+  if (p.parameters !== undefined) {
+    if (!Array.isArray(p.parameters)) return invalid();
+    const ids = new Set<string>();
+    project.parameters = p.parameters.map((n) => {
+      if (
+        !n ||
+        !isString(n.id, 100) ||
+        ids.has(n.id) ||
+        !(n.parentId === null || isString(n.parentId, 100)) ||
+        !isString(n.key) ||
+        !Array.isArray(n.values) ||
+        !n.values.every((v: unknown) => isString(v)) ||
+        new Set(n.values).size !== n.values.length
+      )
+        return invalid();
+      ids.add(n.id);
+      return {
+        id: n.id,
+        parentId: n.parentId,
+        key: n.key,
+        values: [...n.values],
+      };
+    });
+    const parents = new Map(project.parameters.map((n) => [n.id, n.parentId]));
+    for (const n of project.parameters) {
+      const path = new Set<string>();
+      let id: string | null = n.id;
+      while (id !== null) {
+        if (path.has(id) || !parents.has(id)) return invalid();
+        path.add(id);
+        id = parents.get(id)!;
+      }
+    }
+  }
   for (const n of project.variants) nodePath(project, n);
   return project;
 }
@@ -328,6 +369,7 @@ export function saveProjects(projects: Project[]) {
 export function duplicateProject(p: Project): Project {
   const now = new Date().toISOString();
   const ids = new Map(p.variants.map((n) => [n.id, uid()]));
+  const parameterIds = new Map(p.parameters?.map((n) => [n.id, uid()]) ?? []);
   return {
     ...p,
     id: uid(),
@@ -337,6 +379,17 @@ export function duplicateProject(p: Project): Project {
       id: ids.get(n.id)!,
       parentId: n.parentId === null ? null : ids.get(n.parentId)!,
     })),
+    ...(p.parameters
+      ? {
+          parameters: p.parameters.map((n) => ({
+            ...n,
+            id: parameterIds.get(n.id)!,
+            parentId:
+              n.parentId === null ? null : parameterIds.get(n.parentId)!,
+            values: [...n.values],
+          })),
+        }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
