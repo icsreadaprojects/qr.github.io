@@ -13,8 +13,7 @@ import {
   Copy,
   Trash2,
   ChevronLeft,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Menu,
   Link,
   Check,
 } from "lucide-react";
@@ -328,11 +327,7 @@ export default function App() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((value) => !value)}
           >
-            {menuOpen ? (
-              <PanelLeftClose size={20} />
-            ) : (
-              <PanelLeftOpen size={20} />
-            )}
+            <Menu size={20} />
           </button>
           <div className="topbar-title">
             {active ? (

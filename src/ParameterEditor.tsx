@@ -238,8 +238,12 @@ function ValuesInput({
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  function commit(forceEmpty = false) {
-    if (!draft && !forceEmpty) return true;
+  function commit() {
+    if (!draft.trim()) {
+      setDraft("");
+      setEditing(null);
+      return true;
+    }
     if (draft.length > 4096) return false;
     const next =
       editing === null
@@ -305,7 +309,7 @@ function ValuesInput({
               if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") {
                 e.preventDefault();
-                commit(true);
+                commit();
               } else if (e.key === "Escape") {
                 setDraft("");
                 setEditing(null);
@@ -323,7 +327,9 @@ function ValuesInput({
               const text = e.clipboardData.getData("text");
               if (text.includes("\n")) {
                 e.preventDefault();
-                const pasted = text.split(/\r?\n/).filter((v) => v.length);
+                const pasted = text
+                  .split(/\r?\n/)
+                  .filter((v) => v.trim().length);
                 if (onChange([...new Set([...values, ...pasted])])) {
                   setDraft("");
                   setEditing(null);
@@ -336,9 +342,10 @@ function ValuesInput({
             className="icon-btn chip-add"
             aria-label="Добавить значение чипом"
             title="Добавить значение"
+            disabled={!draft.trim()}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              commit(true);
+              commit();
               input.current?.focus();
             }}
           >

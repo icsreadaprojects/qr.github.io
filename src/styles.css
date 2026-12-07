@@ -854,6 +854,11 @@ input[type="checkbox"] {
 
 /* The menu handle straddles the left rule at the existing header height. */
 .topbar .menu-toggle {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 3px;
+  border-radius: 6px;
   position: absolute;
   top: 50%;
   left: -1px;
